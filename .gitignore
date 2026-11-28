@@ -1,0 +1,12 @@
+# Build binaries
+neural_network
+neural_network.exe
+*.o
+*.obj
+
+# Manuals and documentation binaries
+*.pdf
+
+# OS artifacts
+.DS_Store
+Thumbs.db
