@@ -104,7 +104,7 @@ exp-5/
 ├── neural_network.cu             # Complete CUDA C++ source code (kernels, CPU reference, tests)
 ├── results.md                    # Raw benchmark log captured on RTX 4500 Ada
 ├── Screenshot 2026-11-28 090324.png # High-resolution terminal execution screenshot
-└── README.md                     # Comprehensive lab report, analysis, and viva guide
+└── README.md                     # Comprehensive lab report and technical analysis
 ```
 
 ---
@@ -218,68 +218,6 @@ The maximum absolute difference between the CPU and GPU outputs was measured at 
 
 ---
 
-## 8. Viva-Voce Questions & Comprehensive Answers
-
-### Q1: What is a CUDA kernel?
-**Answer:** A CUDA kernel is a C/C++ function declared with the `__global__` execution space specifier that is executed on the GPU device in parallel across thousands of concurrent threads. A kernel is launched by the host using the execution configuration syntax `<<<gridDim, blockDim>>>(...)`.
-
-### Q2: What is the difference between host and device memory?
-**Answer:** 
-- **Host Memory:** The standard system RAM managed by the CPU and operating system.
-- **Device Memory:** Dedicated high-bandwidth physical memory (DRAM / GDDR6 / HBM) located on the GPU graphics card. The CPU and GPU operate in separate physical address spaces (unless using Unified Virtual Memory), requiring explicit data transfers via `cudaMemcpy`.
-
-### Q3: What do `blockIdx`, `blockDim`, and `threadIdx` represent?
-**Answer:** 
-- `threadIdx`: A built-in 3D vector (`x, y, z`) identifying the thread's local coordinate within its thread block.
-- `blockDim`: A built-in 3D vector specifying the dimensions (number of threads) of the block.
-- `blockIdx`: A built-in 3D vector identifying the block's coordinate within the overall execution grid.
-Together, they establish a thread's global index: $\text{global\_id} = \text{blockIdx.x} \times \text{blockDim.x} + \text{threadIdx.x}$.
-
-### Q4: Why is a boundary check required in a CUDA kernel?
-**Answer:** Thread blocks are allocated in fixed multiples (e.g., 16 threads, 32 threads, 256 threads). When the problem dimension $N$ is not an exact multiple of the block dimension, the grid must round up ($\lceil N / \text{blockDim} \rceil$) to cover all data elements. Threads with indices $\ge N$ would perform out-of-bounds array reads and writes without an explicit boundary check (`if (idx < N)`), causing silent memory corruption or segmentation faults.
-
-### Q5: What is matrix multiplication with bias?
-**Answer:** It is the foundational affine transformation in deep learning dense layers: $C = A \cdot B + b$. Each row of input activations is multiplied by the weight matrix, and a 1D bias vector is broadcast across every row of the resulting matrix:
-$$C[\text{row}, \text{col}] = \left(\sum_{k=0}^{K-1} A[\text{row}, k] \cdot B[k, \text{col}]\right) + b[\text{col}]$$
-
-### Q6: Define ReLU and Sigmoid.
-**Answer:**
-- **ReLU (Rectified Linear Unit):** $\text{ReLU}(x) = \max(0, x)$. It is computationally efficient, introduces non-linearity, and alleviates the vanishing gradient problem in deep networks.
-- **Sigmoid:** $\sigma(x) = \frac{1}{1 + e^{-x}}$. It squashes real-valued inputs into the interval $(0, 1)$, widely used for output probabilities in binary and multi-label classification.
-
-### Q7: What is a forward pass?
-**Answer:** The forward pass is the inference phase of a neural network where input data flows sequentially through layers—multiplying weights, adding biases, and applying non-linear activation functions—to generate final predictions, without updating weights or computing backpropagation gradients.
-
-### Q8: Does this experiment train the neural network?
-**Answer:** No. This experiment implements and profiles forward-pass inference only. There is no loss function evaluation, backpropagation, gradient calculation, or optimizer parameter update.
-
-### Q9: Why are CUDA events used for kernel timing?
-**Answer:** CUDA kernel launches are asynchronous: the host CPU enqueues the launch into the GPU command buffer and returns immediately before the GPU completes the work. CPU timers (`std::chrono`) would only measure the trivial launch enqueue time unless forced to stall with `cudaDeviceSynchronize()`. CUDA events (`cudaEventRecord`) insert timestamp markers directly into the GPU hardware pipeline, enabling microsecond-accurate timing without halting the CPU or altering GPU scheduling behavior.
-
-### Q10: What is the difference between kernel-only and end-to-end timing?
-**Answer:**
-- **Kernel-Only Timing:** Measures only the time during which GPU streaming multiprocessors (SMs) are executing kernel instructions on data already residing in GPU memory.
-- **End-to-End Timing:** Measures total wall-clock time from the initial host-to-device memory copy, through kernel execution and synchronization, to the final device-to-host memory copy of results.
-
-### Q11: Why can GPU data-transfer overhead reduce speedup?
-**Answer:** PCIe bus bandwidth (typically 16–32 GB/s for PCIe 3.0/4.0) is orders of magnitude slower than on-chip GPU memory bandwidth (typically 500–1000+ GB/s). For small workloads or quick kernels, the latency and bandwidth limitations of transferring data across the PCIe bus dominate total execution time, drastically reducing end-to-end speedup according to Amdahl's Law.
-
-### Q12: How is maximum absolute output difference calculated?
-**Answer:** It is the maximum difference across all matrix elements between the CPU reference and GPU results:
-$$\Delta_{\max} = \max_{i} \left| y_{\text{CPU}}[i] - y_{\text{GPU}}[i] \right|$$
-If $\Delta_{\max} < 10^{-4}$, the GPU calculation is validated as numerically identical within floating-point tolerance.
-
-### Q13: Why might CPU and GPU floating-point results differ slightly?
-**Answer:** Due to non-associativity of floating-point arithmetic ($(a + b) + c \neq a + (b + c)$). GPUs perform parallel reductions and multiply-adds in different summation orders than sequential CPU loops, and GPUs often use hardware Fused Multiply-Add (FMA) instructions which perform a multiply and add with a single rounding step, whereas CPUs may perform separate multiply and add steps with double rounding.
-
-### Q14: What does a speedup of 19.87× mean?
-**Answer:** It indicates that the GPU executes the designated workload in $\frac{1}{19.87}$ of the time required by the CPU (i.e., approximately $95\%$ reduction in execution time).
-
-### Q15: Why is the GPU warmed up before timing?
-**Answer:** The initial kernel invocation incurs one-time initialization overheads, including CUDA driver context creation, runtime library initialization, memory allocation page mapping, and dynamic GPU core frequency boost ramp-up. A warm-up pass eliminates these anomalous first-run latencies from experimental measurements.
-
----
-
-## 9. Conclusion
+## 8. Conclusion
 
 In this experiment, custom CUDA kernels for 2D matrix multiplication with bias broadcasting, ReLU activation, and Sigmoid activation were designed, implemented, and validated. The two-layer forward pass achieved complete numerical agreement with the CPU reference implementation ($0.000000$ error). Benchmark measurements on the NVIDIA RTX 4500 Ada Generation GPU revealed a **27.41× kernel compute speedup** and a **4.67× end-to-end speedup**, clearly exposing the impact of PCIe bus transfer latency and reinforcing the necessity of memory staging and pipeline overlapping in high-performance GPU computing.
